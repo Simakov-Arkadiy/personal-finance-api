@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Http\Request;
@@ -20,3 +21,5 @@ Route::get('/categories/{id}', [CategoryController::class, 'show']);
 Route::post('categories', [CategoryController::class, 'store']);
 Route::put('/categories/{id}', [CategoryController::class, 'update']);
 Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
+
+Route::post('/register', [AuthController::class, 'register']);

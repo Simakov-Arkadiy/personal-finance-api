@@ -134,13 +134,6 @@ RESTful API для управления личными финансами, по�
                        └──────────────────┘
 ```
 
-**Дополнительные таблицы Laravel:**
-- `users` — пользователи
-- `personal_access_tokens` — токены Sanctum
-- `cache`, `cache_locks`, `sessions`, `jobs`, `job_batches`, `failed_jobs`
-
----
-
 ## Архитектурные решения
 
 - **Service/Contract Pattern** — бизнес-логика вынесена в сервисы (`CategoryService`, `TransactionService`), контроллеры работают через интерфейсы
@@ -152,29 +145,3 @@ RESTful API для управления личными финансами, по�
 - **Form Requests** — вся валидация вынесена в отдельные классы
 - **Нормализация данных** — категории вынесены в отдельную таблицу с уникальным ограничением `[name, type]`
 
----
-
-## Тестирование
-
-```bash
-# Запустить все тесты
-composer run test
-
-# Или через Artisan
-php artisan test
-```
-
----
-
-## Разработка
-
-```bash
-# Запустить dev-сервер с hot-reload
-composer run dev
-
-# Запустить линтер Laravel Pint
-./vendor/bin/pint
-
-# Собрать фронтенд для продакшена
-npm run build
-```

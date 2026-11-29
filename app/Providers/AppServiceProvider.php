@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Contracts\CategoryServiceInterface;
 use App\Contracts\TransactionServiceInterface;
+use App\Models\PersonalAccessToken;
 use App\Services\CategoryService;
 use App\Services\TransactionService;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,6 +30,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
     }
 }
