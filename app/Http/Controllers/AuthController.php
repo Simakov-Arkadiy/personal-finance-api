@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\RegisterRequest;
 use App\Models\User;
+use App\Http\Requests\LoginRequest;
+
+use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
@@ -27,7 +31,27 @@ class AuthController extends Controller
         ], Response::HTTP_CREATED);
     }
 
-    public function login() {}
+    public function login(LoginRequest $request): JsonResponse 
+    {
+        $validated = $request->validated();
+        $user = User::where('email', $validated['email'])->first();
 
-    public function logout() {}
+        if (!$user || !Hash::check($validated['password'], $user->password)) {
+            throw ValidationException::withMessages(['email'=>['The provided credentials are incorrect.']]);
+        }
+
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'user'=>$user,
+            'token'=>$token,
+        ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->json(['message'=>'Successfully logged out']);
+    }
 }
