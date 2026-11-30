@@ -5,15 +5,16 @@ namespace App\Services;
 use App\Contracts\TransactionServiceInterface;
 use App\Dto\TransactionDTO;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Override;
 
 class TransactionService implements TransactionServiceInterface
 {
     #[Override]
-    public function create(TransactionDTO $data): Transaction
+    public function create(TransactionDTO $data, User $user): Transaction
     {
-        return Transaction::create([
+        return $user->transactions()->create([
             'amount' => $data->amount,
             'type' => $data->type,
             'category_id' => $data->categoryId,
@@ -22,21 +23,21 @@ class TransactionService implements TransactionServiceInterface
     }
 
     #[Override]
-    public function getAll(): Collection
+    public function getAll(User $user): Collection
     {
-        return Transaction::with('category')->get();
+        return $user->transactions()->with('category')->get();
     }
 
     #[Override]
-    public function get(int $id): Transaction
+    public function get(int $id, User $user): Transaction
     {
-        return Transaction::with('category')->findOrFail($id);
+        return $user->transactions()->with('category')->findOrfail($id);
     }
 
     #[Override]
-    public function update(int $id, TransactionDTO $data): Transaction
+    public function update(int $id, TransactionDTO $data, User $user): Transaction
     {
-        $transaction = Transaction::with('category')->findOrFail($id);
+        $transaction = $user->transactions()->with('category')->findOrFail($id);
 
         $transaction->update([
             'amount' => $data->amount,
@@ -49,9 +50,9 @@ class TransactionService implements TransactionServiceInterface
     }
 
     #[Override]
-    public function delete(int $id): Transaction
+    public function delete(int $id, User $user): Transaction
     {
-        $transaction = Transaction::findOrFail($id);
+        $transaction = $user->transactions()->with('category')->findOrFail($id);
 
         $transaction->delete();
 
