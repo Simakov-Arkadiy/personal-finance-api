@@ -11,12 +11,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('transactions', function (Blueprint $table) {
-            $table->foreignId('user_id')
-                ->nullable()
-                ->constrained()
-                ->cascadeOnDelete();
-        });
+        if (! Schema::hasColumn('transactions', 'user_id')) {
+            Schema::table('transactions', function (Blueprint $table) {
+                $table->foreignId('user_id')
+                    ->nullable()
+                    ->constrained()
+                    ->cascadeOnDelete();
+            });
+        }
     }
 
     /**

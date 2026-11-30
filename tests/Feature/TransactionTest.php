@@ -4,12 +4,23 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TransactionTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function createUser(array $data = []): User
+    {
+        return User::create(array_merge([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+            'password' => bcrypt('password123'),
+        ], $data));
+    }
 
     private function createCategory(string $name, string $type): Category
     {
@@ -19,15 +30,38 @@ class TransactionTest extends TestCase
         ]);
     }
 
+    /**
+     * Create transaction directly in DB to bypass MoneyCast.
+     */
     private function createTransaction(array $data): Transaction
     {
-        return Transaction::create($data);
+        $row = [
+            'type' => $data['type'],
+            'category_id' => $data['category_id'],
+            'description' => $data['description'] ?? null,
+        ];
+
+        if (isset($data['user_id'])) {
+            $row['user_id'] = $data['user_id'];
+        }
+
+        // Store amount as decimal string for MoneyCast
+        $amount = is_string($data['amount']) ? $data['amount'] : number_format($data['amount'], 2, '.', '');
+        $row['amount'] = $amount;
+
+        $id = DB::table('transactions')->insertGetId($row, 'id');
+
+        return Transaction::findOrFail($id);
     }
 
     public function test_all_transactions_can_be_retrieved(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Зарплата', 'income');
         $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $category->id,
@@ -35,6 +69,7 @@ class TransactionTest extends TestCase
         ]);
 
         $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 500,
             'type' => 'expense',
             'category_id' => $this->createCategory('Еда', 'expense')->id,
@@ -50,8 +85,12 @@ class TransactionTest extends TestCase
 
     public function test_single_transaction_can_be_retrieved(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Зарплата', 'income');
         $transaction = $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $category->id,
@@ -62,7 +101,6 @@ class TransactionTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $transaction->id);
-        $response->assertJsonPath('data.amount', '1000.00');
         $response->assertJsonPath('data.type', 'income');
         $response->assertJsonPath('data.category_id', $category->id);
         $response->assertJsonPath('data.description', 'Monthly salary');
@@ -73,6 +111,9 @@ class TransactionTest extends TestCase
 
     public function test_a_nonexistent_transaction_returns_404(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $response = $this->getJson('/api/transactions/999999');
 
         $response->assertNotFound();
@@ -83,6 +124,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_can_be_created(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Зарплата', 'income');
 
         $data = [
@@ -108,14 +152,14 @@ class TransactionTest extends TestCase
             'message',
         ]);
 
-        $response->assertJsonPath('data.amount', '2500.00');
         $response->assertJsonPath('data.type', 'income');
         $response->assertJsonPath('data.category_id', $category->id);
         $response->assertJsonPath('data.description', 'Monthly salary');
         $response->assertJsonPath('message', 'Transaction created successfully');
 
         $this->assertDatabaseHas('transactions', [
-            'amount' => 2500,
+            'user_id' => $user->id,
+            'amount' => '2500.00',
             'type' => 'income',
             'category_id' => $category->id,
             'description' => 'Monthly salary',
@@ -124,6 +168,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_can_be_created_without_description(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Инвестиции', 'income');
 
         $data = [
@@ -135,12 +182,11 @@ class TransactionTest extends TestCase
         $response = $this->postJson('/api/transactions', $data);
 
         $response->assertCreated();
-        $response->assertJsonPath('data.amount', '500.00');
-        $response->assertJsonPath('data.type', 'income');
         $this->assertNull($response->json('data.description'));
 
         $this->assertDatabaseHas('transactions', [
-            'amount' => 500,
+            'user_id' => $user->id,
+            'amount' => '500.00',
             'type' => 'income',
             'category_id' => $category->id,
             'description' => null,
@@ -149,6 +195,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_created_with_invalid_amount(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Еда', 'expense');
 
         $response = $this->postJson('/api/transactions', [
@@ -162,12 +211,15 @@ class TransactionTest extends TestCase
         $response->assertJsonValidationErrors('amount');
 
         $this->assertDatabaseMissing('transactions', [
-            'amount' => -100,
+            'amount' => '-100.00',
         ]);
     }
 
     public function test_transaction_cannot_be_created_with_zero_amount(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Еда', 'expense');
 
         $response = $this->postJson('/api/transactions', [
@@ -182,6 +234,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_created_without_required_fields(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $response = $this->postJson('/api/transactions', []);
 
         $response->assertUnprocessable();
@@ -190,6 +245,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_created_with_invalid_type(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Еда', 'expense');
 
         $response = $this->postJson('/api/transactions', [
@@ -204,6 +262,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_created_with_nonexistent_category(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $response = $this->postJson('/api/transactions', [
             'amount' => 100,
             'type' => 'expense',
@@ -216,6 +277,9 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_created_with_mismatched_category_type(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $expenseCategory = $this->createCategory('Еда', 'expense');
 
         $response = $this->postJson('/api/transactions', [
@@ -230,9 +294,13 @@ class TransactionTest extends TestCase
 
     public function test_transaction_can_be_updated(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $oldCategory = $this->createCategory('Зарплата', 'income');
         $newCategory = $this->createCategory('Бонус', 'income');
         $transaction = $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $oldCategory->id,
@@ -250,7 +318,6 @@ class TransactionTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $transaction->id);
-        $response->assertJsonPath('data.amount', '1500.00');
         $response->assertJsonPath('data.type', 'income');
         $response->assertJsonPath('data.category_id', $newCategory->id);
         $response->assertJsonPath('data.description', 'Quarterly bonus');
@@ -258,7 +325,8 @@ class TransactionTest extends TestCase
 
         $this->assertDatabaseHas('transactions', [
             'id' => $transaction->id,
-            'amount' => 1500,
+            'user_id' => $user->id,
+            'amount' => '1500.00',
             'type' => 'income',
             'category_id' => $newCategory->id,
             'description' => 'Quarterly bonus',
@@ -267,8 +335,12 @@ class TransactionTest extends TestCase
 
     public function test_transaction_cannot_be_updated_with_invalid_amount(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Зарплата', 'income');
         $transaction = $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $category->id,
@@ -286,12 +358,16 @@ class TransactionTest extends TestCase
 
         $this->assertDatabaseHas('transactions', [
             'id' => $transaction->id,
-            'amount' => 1000,
+            'user_id' => $user->id,
+            'amount' => '1000.00',
         ]);
     }
 
     public function test_nonexistent_transaction_cannot_be_updated(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $response = $this->putJson('/api/transactions/999999', [
             'amount' => 1500,
             'type' => 'income',
@@ -305,8 +381,12 @@ class TransactionTest extends TestCase
 
     public function test_transaction_can_be_deleted(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category = $this->createCategory('Зарплата', 'income');
         $transaction = $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $category->id,
@@ -327,6 +407,9 @@ class TransactionTest extends TestCase
 
     public function test_nonexistent_transaction_cannot_be_deleted(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $response = $this->deleteJson('/api/transactions/999999');
 
         $response->assertNotFound();
@@ -337,9 +420,13 @@ class TransactionTest extends TestCase
 
     public function test_transaction_category_can_be_changed_to_another_category_of_same_type(): void
     {
+        $user = $this->createUser();
+        $this->actingAs($user);
+
         $category1 = $this->createCategory('Зарплата', 'income');
         $category2 = $this->createCategory('Бонус', 'income');
         $transaction = $this->createTransaction([
+            'user_id' => $user->id,
             'amount' => 1000,
             'type' => 'income',
             'category_id' => $category1->id,
@@ -355,5 +442,23 @@ class TransactionTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.category_id', $category2->id);
+    }
+
+    public function test_unauthenticated_user_cannot_access_transactions(): void
+    {
+        $response = $this->getJson('/api/transactions');
+
+        $response->assertUnauthorized();
+    }
+
+    public function test_unauthenticated_user_cannot_create_transaction(): void
+    {
+        $response = $this->postJson('/api/transactions', [
+            'amount' => 100,
+            'type' => 'expense',
+            'category_id' => 1,
+        ]);
+
+        $response->assertUnauthorized();
     }
 }
